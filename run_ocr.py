@@ -20,7 +20,12 @@ ROOT = Path(__file__).parent
 OUT_DIR = ROOT / "ocr_text"
 OUT_FILE = OUT_DIR / "pages.jsonl"
 
-PDFS = ["chapter 1_merged.pdf", "merged_ocr.pdf"]
+PDFS = ["chapter 1_merged.pdf", "merged_ocr.pdf", "ccri_centenary_2025.pdf"]
+
+# PDFs whose embedded text layer is already good: read it instead of re-OCRing.
+# ccri_centenary_2025.pdf was OCR'd by OCRmyPDF (Tesseract 5.4, layout analysis)
+# and scores zero on splice_score across all 116 pages.
+TEXT_LAYER_PDFS = {"ccri_centenary_2025.pdf"}
 WORKERS = 8
 
 
@@ -38,6 +43,14 @@ def _ocr_one(job: tuple[str, int]) -> dict | None:
     path, index = job
     doc = pymupdf.open(ROOT / path)
     try:
+        if path in TEXT_LAYER_PDFS:
+            from ocr_pipeline import clean_text, splice_score
+            text = clean_text(doc[index].get_text())
+            return {
+                "source": path, "page_no": index + 1, "text": text,
+                "skew_deg": 0.0, "splice_score": splice_score(text),
+                "method": "text_layer", "n_blocks": 0,
+            }
         r = ocr_page(doc, index, source=path)
         return {
             "source": r.source,
